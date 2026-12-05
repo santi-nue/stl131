@@ -31,6 +31,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Update yt-dlp
+        run: |
+          pip install --upgrade --force-reinstall yt-dlp
+
       - name: Download and check video
         env:
           VIDEO_URL: ${{ inputs.video_url }}
