@@ -14,10 +14,16 @@ extract_folder = "extracted_pictures"
 
 difference_threshold = 0.1
 
+# Used to detect the real picture area and remove black side margins
+black_margin_threshold = 15
+
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
 
 def extract_zip(zip_path, extract_folder):
+    """
+    Extract the ZIP file with the pictures.
+    """
     if not os.path.exists(zip_path):
         raise ValueError(f"ZIP file not found: {zip_path}")
 
@@ -54,6 +60,10 @@ def get_time_from_filename(file_path):
 
 
 def get_picture_files(extract_folder):
+    """
+    Find all pictures inside the extracted ZIP folder
+    and sort them by the HHMMSS time in their filenames.
+    """
     picture_files = []
 
     for root, folders, files in os.walk(extract_folder):
@@ -75,8 +85,7 @@ def get_picture_files(extract_folder):
 
 def create_masks(frame):
     """
-    Create a mask that keeps only the parts we want to compare.
-    It removes:
+    Create masks for:
     - the green line
     - the gray part
     """
@@ -92,13 +101,7 @@ def create_masks(frame):
     upper_gray = np.array([180, 40, 220])
     gray_mask = cv2.inRange(hsv, lower_gray, upper_gray)
 
-    # Keep only pixels that are not green and not gray
-    not_green = cv2.bitwise_not(green_mask)
-    not_gray = cv2.bitwise_not(gray_mask)
-
-    valid_mask = cv2.bitwise_and(not_green, not_gray)
-
-    return valid_mask
+    return green_mask, gray_mask
 
 
 def pictures_are_different(previous_frame, current_frame):
@@ -109,11 +112,26 @@ def pictures_are_different(previous_frame, current_frame):
     - the green line
     - the gray part
     """
-    previous_mask = create_masks(previous_frame)
-    current_mask = create_masks(current_frame)
+    previous_green_mask, previous_gray_mask = create_masks(previous_frame)
+    current_green_mask, current_gray_mask = create_masks(current_frame)
 
-    # A pixel is compared only if it is not green or gray in either picture
-    valid_mask = cv2.bitwise_and(previous_mask, current_mask)
+    # Combine the green and gray masks
+    previous_unwanted = cv2.bitwise_or(
+        previous_green_mask,
+        previous_gray_mask
+    )
+
+    current_unwanted = cv2.bitwise_or(
+        current_green_mask,
+        current_gray_mask
+    )
+
+    # Keep only pixels that are not green and not gray
+    previous_valid = cv2.bitwise_not(previous_unwanted)
+    current_valid = cv2.bitwise_not(current_unwanted)
+
+    # A pixel is compared only if it is valid in both pictures
+    valid_mask = cv2.bitwise_and(previous_valid, current_valid)
 
     # Remove color differences by converting to grayscale
     gray_previous = cv2.cvtColor(previous_frame, cv2.COLOR_BGR2GRAY)
@@ -130,6 +148,61 @@ def pictures_are_different(previous_frame, current_frame):
     average_difference = np.mean(difference)
 
     return average_difference > difference_threshold, average_difference
+
+
+def remove_green_and_gray(frame):
+    """
+    Replace the green line and gray part with white.
+    This cleaned picture is used in the PDF.
+    """
+    green_mask, gray_mask = create_masks(frame)
+
+    # Combine green and gray areas
+    unwanted_mask = cv2.bitwise_or(green_mask, gray_mask)
+
+    # Make unwanted areas white
+    frame[unwanted_mask > 0] = [255, 255, 255]
+
+    return frame
+
+
+def crop_black_vertical_margins(frame):
+    """
+    Remove black margins on the left and right sides.
+    """
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+    # Pixels brighter than this value are considered real picture content
+    _, content_mask = cv2.threshold(
+        gray,
+        black_margin_threshold,
+        255,
+        cv2.THRESH_BINARY
+    )
+
+    content_points = cv2.findNonZero(content_mask)
+
+    if content_points is None:
+        return frame
+
+    x, y, width, height = cv2.boundingRect(content_points)
+
+    # Crop only the left and right black margins
+    cropped_frame = frame[:, x:x + width]
+
+    return cropped_frame
+
+
+def prepare_picture_for_pdf(frame):
+    """
+    Prepare one picture for the PDF:
+    1. Replace the green line and gray part with white.
+    2. Remove black vertical margins.
+    """
+    cleaned_frame = remove_green_and_gray(frame)
+    cropped_frame = crop_black_vertical_margins(cleaned_frame)
+
+    return cropped_frame
 
 
 def main():
@@ -164,7 +237,7 @@ def main():
         file_name = os.path.basename(picture_path)
 
         if previous_frame is None:
-            # Save the first picture as the starting reference
+            # Save the first original picture as the starting reference
             output_name = os.path.join(
                 output_folder,
                 f"picture_{picture_number:03d}.jpg"
@@ -172,8 +245,11 @@ def main():
 
             cv2.imwrite(output_name, frame)
 
+            # Prepare the cleaned and cropped picture for the PDF
+            pdf_frame = prepare_picture_for_pdf(frame)
+
             pil_image = Image.fromarray(
-                cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                cv2.cvtColor(pdf_frame, cv2.COLOR_BGR2RGB)
             )
             different_pictures.append(pil_image)
 
@@ -199,8 +275,11 @@ def main():
 
                 cv2.imwrite(output_name, frame)
 
+                # Prepare the cleaned and cropped picture for the PDF
+                pdf_frame = prepare_picture_for_pdf(frame)
+
                 pil_image = Image.fromarray(
-                    cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    cv2.cvtColor(pdf_frame, cv2.COLOR_BGR2RGB)
                 )
                 different_pictures.append(pil_image)
 
