@@ -19,15 +19,18 @@ def download_video(video_url):
     print(f"Downloading video: {video_url}")
 
     command = [
-        "yt-dlp",
-        "-f",
-        "mp4/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best",
-        "--merge-output-format",
-        "mp4",
-        "-o",
-        downloaded_video,
-        video_url
+    "yt-dlp",
+    "--extractor-args",
+    "youtube:player_client=android_vr",
+    "-f",
+    "mp4/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best",
+    "--merge-output-format",
+    "mp4",
+    "-o",
+    downloaded_video,
+    video_url
     ]
+
 
     subprocess.run(command, check=True)
 
