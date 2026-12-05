@@ -17,6 +17,19 @@ difference_threshold = 0.1
 # Used to detect the real picture area and remove black side margins
 black_margin_threshold = 15
 
+# Gray range used when comparing pictures
+lower_gray_comparison = np.array([0, 0, 40])
+upper_gray_comparison = np.array([180, 255, 220])
+
+# Gray range used to clean the picture for the PDF
+# This removes gray around the black characters too
+lower_gray_pdf = np.array([0, 0, 0])
+upper_gray_pdf = np.array([180, 255, 255])
+
+# Green line range
+lower_green = np.array([35, 80, 80])
+upper_green = np.array([85, 255, 255])
+
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
 
@@ -83,23 +96,27 @@ def get_picture_files(extract_folder):
     return picture_files
 
 
-def create_masks(frame):
+def create_comparison_masks(frame):
     """
-    Create masks for:
+    Create masks used when comparing two pictures.
+
+    This ignores:
     - the green line
-    - the gray part
+    - the main gray part
     """
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
 
-    # Green line range
-    lower_green = np.array([35, 80, 80])
-    upper_green = np.array([85, 255, 255])
-    green_mask = cv2.inRange(hsv, lower_green, upper_green)
+    green_mask = cv2.inRange(
+        hsv,
+        lower_green,
+        upper_green
+    )
 
-    # Gray part range
-    lower_gray = np.array([0, 0, 40])
-    upper_gray = np.array([180, 255, 220])
-    gray_mask = cv2.inRange(hsv, lower_gray, upper_gray)
+    gray_mask = cv2.inRange(
+        hsv,
+        lower_gray_comparison,
+        upper_gray_comparison
+    )
 
     return green_mask, gray_mask
 
@@ -110,12 +127,17 @@ def pictures_are_different(previous_frame, current_frame):
     - color differences
     - black and white brightness differences
     - the green line
-    - the gray part
+    - the main gray part
     """
-    previous_green_mask, previous_gray_mask = create_masks(previous_frame)
-    current_green_mask, current_gray_mask = create_masks(current_frame)
+    previous_green_mask, previous_gray_mask = create_comparison_masks(
+        previous_frame
+    )
 
-    # Combine the green and gray masks
+    current_green_mask, current_gray_mask = create_comparison_masks(
+        current_frame
+    )
+
+    # Combine green and gray areas
     previous_unwanted = cv2.bitwise_or(
         previous_green_mask,
         previous_gray_mask
@@ -150,14 +172,27 @@ def pictures_are_different(previous_frame, current_frame):
     return average_difference > difference_threshold, average_difference
 
 
-def remove_green_and_gray(frame):
+def remove_green_and_gray_for_pdf(frame):
     """
-    Replace the green line and gray part with white.
+    Replace the green line and all gray parts with white.
     This cleaned picture is used in the PDF.
-    """
-    green_mask, gray_mask = create_masks(frame)
 
-    # Combine green and gray areas
+    This removes gray around the black characters too.
+    """
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+
+    green_mask = cv2.inRange(
+        hsv,
+        lower_green,
+        upper_green
+    )
+
+    gray_mask = cv2.inRange(
+        hsv,
+        lower_gray_pdf,
+        upper_gray_pdf
+    )
+
     unwanted_mask = cv2.bitwise_or(green_mask, gray_mask)
 
     # Make unwanted areas white
@@ -196,10 +231,10 @@ def crop_black_vertical_margins(frame):
 def prepare_picture_for_pdf(frame):
     """
     Prepare one picture for the PDF:
-    1. Replace the green line and gray part with white.
+    1. Remove the green line and all gray parts.
     2. Remove black vertical margins.
     """
-    cleaned_frame = remove_green_and_gray(frame)
+    cleaned_frame = remove_green_and_gray_for_pdf(frame)
     cropped_frame = crop_black_vertical_margins(cleaned_frame)
 
     return cropped_frame
