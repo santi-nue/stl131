@@ -98,7 +98,7 @@ def create_masks(frame):
 
     # Gray part range
     lower_gray = np.array([0, 0, 40])
-    upper_gray = np.array([180, 200, 220])
+    upper_gray = np.array([180, 255, 220])
     gray_mask = cv2.inRange(hsv, lower_gray, upper_gray)
 
     return green_mask, gray_mask
