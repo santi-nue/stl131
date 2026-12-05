@@ -12,7 +12,7 @@ output_folder = "different_pictures"
 pdf_path = "different_pictures.pdf"
 extract_folder = "extracted_pictures"
 
-difference_threshold = 10.0
+difference_threshold = 0.1
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 
