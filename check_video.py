@@ -23,7 +23,7 @@ upper_gray_comparison = np.array([180, 255, 220])
 
 # Gray range used to clean the picture for the PDF
 # This removes gray around the black characters too
-lower_gray_pdf = np.array([0, 0, 0])
+lower_gray_pdf = np.array([0, 0, 80])
 upper_gray_pdf = np.array([180, 255, 200])
 
 # Green line range
